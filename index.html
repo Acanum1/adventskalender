@@ -104,6 +104,11 @@
   .sudoku input.bad{background:#F4DCDC;color:var(--berry)}
   .sudoku input.c3,.sudoku input.c6{border-left:2px solid var(--ink)}
   .sudoku input.r3,.sudoku input.r6{border-top:2px solid var(--ink)}
+  .sudoku input.sel{background:#C9D5BD}
+  .pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:100%;max-width:450px;margin:0 auto}
+  .pad button{font:inherit;font-size:1.25rem;font-weight:400;min-height:48px;border:1px solid #8A8073;border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .pad button:hover{background:var(--paper-2)}
+  .pad button.erase{background:var(--paper-2);color:var(--berry)}
 
   /* Crossword */
   .cw{display:grid;width:100%;margin:0 auto;gap:0}
@@ -398,7 +403,7 @@ function buildSudoku(day, D){
   var inputs = [];
   for (var i=0;i<81;i++){
     var r = Math.floor(i/9), c = i%9;
-    var inp = el("input"); inp.type = "text"; inp.inputMode = "numeric"; inp.maxLength = 2; inp.autocomplete = "off";
+    var inp = el("input"); inp.type = "text"; inp.inputMode = "none"; inp.maxLength = 2; inp.autocomplete = "off";
     inp.setAttribute("aria-label","Zeile "+(r+1)+", Spalte "+(c+1));
     if (c===3||c===6) inp.classList.add("c"+c);
     if (r===3||r===6) inp.classList.add("r"+r);
@@ -411,8 +416,10 @@ function buildSudoku(day, D){
         var m = inp.value.match(/[1-9]/g); inp.value = m ? m[m.length-1] : "";
         persist(); conflicts(); autoCheck();
       });
+      inp.addEventListener("focus", function(){ select(i); });
       inp.addEventListener("keydown", function(e){
         var k = e.key, j = null;
+        if ((k === "Backspace" || k === "Delete") && !inp.readOnly){ e.preventDefault(); setCell(i, ""); return; }
         if (k === "ArrowRight") j = i%9<8 ? i+1 : i; else if (k === "ArrowLeft") j = i%9>0 ? i-1 : i;
         else if (k === "ArrowDown") j = i<72 ? i+9 : i; else if (k === "ArrowUp") j = i>8 ? i-9 : i;
         if (j !== null){ e.preventDefault(); inputs[j].focus(); }
@@ -422,6 +429,31 @@ function buildSudoku(day, D){
   }
   body.appendChild(grid);
   if (solved) return;
+  var selIdx = null;
+  function select(i){ selIdx = i; inputs.forEach(function(x, j){ x.classList.toggle("sel", j === i); }); }
+  function setCell(i, v){
+    if (inputs[i].readOnly) return;
+    inputs[i].value = v; persist(); conflicts(); autoCheck();
+  }
+  var pad = el("div","pad"); pad.setAttribute("aria-label","Zahlen eingeben");
+  for (var n = 1; n <= 9; n++){
+    (function(n){
+      var b = el("button", null, String(n)); b.type = "button"; b.setAttribute("aria-label","Zahl " + n);
+      b.addEventListener("click", function(){
+        if (selIdx === null || inputs[selIdx].readOnly){ msg.className = "msg"; msg.textContent = "Tippe zuerst auf ein freies Feld."; return; }
+        msg.textContent = ""; setCell(selIdx, String(n));
+      });
+      pad.appendChild(b);
+    })(n);
+  }
+  var er = el("button","erase"); er.type = "button"; er.setAttribute("aria-label","Feld löschen");
+  er.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H9L4 15a1.5 1.5 0 0 1 0-2.1L13.4 3.5a1.5 1.5 0 0 1 2.1 0l4.9 4.9a1.5 1.5 0 0 1 0 2.1L11 20"/><path d="M8.5 9.5l6 6"/></svg>';
+  er.addEventListener("click", function(){
+    if (selIdx === null || inputs[selIdx].readOnly){ msg.className = "msg"; msg.textContent = "Tippe zuerst auf ein Feld, das du löschen willst."; return; }
+    msg.textContent = ""; setCell(selIdx, "");
+  });
+  pad.appendChild(er);
+  body.appendChild(pad);
   var msg = el("p","msg"); msg.setAttribute("aria-live","polite");
   var row = el("div","row");
   var check = el("button","btn","Prüfen"); check.type = "button";
