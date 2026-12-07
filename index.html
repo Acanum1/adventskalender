@@ -247,6 +247,18 @@ function isOpen(day){
   if (t.year < YEAR) return false;
   return t.month === 12 && t.day >= day;
 }
+/* Automatisch freigeschaltet: jedes Türchen 3 Tage nach seinem Tag; ab 24.12. alle außer dem 24. */
+function autoSolved(day){
+  if (day >= 24) return false;
+  var t = berlinToday();
+  if (t.year > YEAR) return true;
+  if (t.year < YEAR || t.month !== 12) return false;
+  if (t.day >= 24) return true;
+  return day <= t.day - 3;
+}
+function isSolved(day){ return !!state.solved[day] || autoSolved(day); }
+function solvedLabel(day){ return state.solved[day] || "Automatisch freigeschaltet"; }
+function countSolved(){ var n = 0; for (var d = 1; d <= 24; d++) if (isSolved(d)) n++; return n; }
 function isToday(day){ var t = berlinToday(); return t.year === YEAR && t.month === 12 && t.day === day; }
 
 /* ---------- Türchen ---------- */
@@ -257,7 +269,7 @@ function renderDoors(){
   DOOR_ORDER.forEach(function(day){
     var b = el("button", "door"); b.type = "button";
     var open = isOpen(day), sub;
-    if (state.solved[day]) { b.classList.add("solved"); sub = "gelöst"; }
+    if (isSolved(day)) { b.classList.add("solved"); sub = state.solved[day] ? "gelöst" : "frei"; }
     else if (!open) { b.disabled = true; sub = "noch zu"; }
     else if (isToday(day)) { b.classList.add("today"); sub = "heute"; }
     else sub = "offen";
@@ -268,7 +280,7 @@ function renderDoors(){
     if (open) b.addEventListener("click", function(){ openDialog(day); });
     wrap.appendChild(b);
   });
-  var t = berlinToday(), n = Object.keys(state.solved).length, st = document.getElementById("status");
+  var t = berlinToday(), n = countSolved(), st = document.getElementById("status");
   if (!PREVIEW && (t.year < YEAR || (t.year === YEAR && t.month < 12))) st.textContent = "Ab 1. Dezember geht’s los";
   else st.textContent = n + " von 24 gelöst";
 }
@@ -288,7 +300,7 @@ function buildQR(){
 function renderQR(){
   var box = document.getElementById("qr");
   if (!qrMatrix) qrMatrix = buildQR();
-  var count = Object.keys(state.solved).length;
+  var count = countSolved();
   document.getElementById("bar").style.width = (count/24*100) + "%";
   if (!qrMatrix){ box.innerHTML = '<p style="padding:20px;font-size:.875rem">Der Code konnte gerade nicht geladen werden. Bitte Seite neu laden.</p>'; return; }
   var n = qrMatrix.length, Q = 4, S = n + Q*2, tw = S/COLS, th = S/ROWS;
@@ -296,7 +308,7 @@ function renderQR(){
   for (var r=0;r<n;r++) for (var c=0;c<n;c++) if (qrMatrix[r][c]) parts.push("M"+(c+Q)+" "+(r+Q)+"h1v1h-1z");
   parts.push('"/>');
   for (var d=1; d<=24; d++){
-    if (state.solved[d] || QR_ALL) continue;
+    if (isSolved(d) || QR_ALL) continue;
     var idx = TILE_OF_DAY[d], x = (idx % COLS)*tw, y = Math.floor(idx / COLS)*th;
     parts.push('<rect x="'+x+'" y="'+y+'" width="'+tw+'" height="'+th+'" fill="#EDE6DB" stroke="#C9BFB0" stroke-width="0.15"/>');
     parts.push('<text x="'+(x+tw/2)+'" y="'+(y+th/2)+'" text-anchor="middle" dominant-baseline="central" font-family="Cormorant Garamond, Georgia, serif" font-size="'+(Math.min(tw,th)*0.42)+'" fill="#8A8073">'+d+'</text>');
@@ -355,7 +367,7 @@ function markSolved(day, label){
 /* --- Text --- */
 function buildText(day, D){
   body.appendChild(el("p","riddle",D.r));
-  if (state.solved[day]){ body.appendChild(solvedBox(state.solved[day])); return; }
+  if (isSolved(day)){ body.appendChild(solvedBox(solvedLabel(day))); return; }
   var form = el("form"); form.noValidate = true;
   var lab = el("label",null,"Deine Lösung"); lab.htmlFor = "answer";
   var row = el("div","row");
@@ -393,12 +405,12 @@ function tipsUI(day, tips){
 
 /* --- Sudoku --- */
 function buildSudoku(day, D){
-  var sol = dec(D.s), puz = D.p, solved = !!state.solved[day];
+  var sol = dec(D.s), puz = D.p, solved = isSolved(day);
   var cur = (state.grids[day] && state.grids[day].length === 81) ? state.grids[day] : puz;
   if (solved) cur = sol;
   var hinted = state.hintcells[day] || [];
   body.appendChild(el("p","riddle small",D.r));
-  if (solved) body.appendChild(solvedBox("Sudoku geschafft"));
+  if (solved) body.appendChild(solvedBox(solvedLabel(day)));
   var grid = el("div","sudoku"); grid.setAttribute("role","grid"); grid.setAttribute("aria-label","Sudoku");
   var inputs = [];
   for (var i=0;i<81;i++){
@@ -505,7 +517,7 @@ function buildSudoku(day, D){
 
 /* --- Kreuzworträtsel --- */
 function buildCross(day, D){
-  var W = D.w, H = D.h, solved = !!state.solved[day];
+  var W = D.w, H = D.h, solved = isSolved(day);
   var ents = D.e.map(function(e){ return { n:e.n, d:e.d, r:e.r, c:e.c, l:e.l, q:e.q, a:dec(e.a) }; });
   var cells = {};
   ents.forEach(function(e, idx){
@@ -518,7 +530,7 @@ function buildCross(day, D){
   var saved = state.grids[day] || "";
   var revealed = state.hintcells[day] || [];
   body.appendChild(el("p","riddle small",D.r));
-  if (solved) body.appendChild(solvedBox("Kreuzworträtsel geschafft"));
+  if (solved) body.appendChild(solvedBox(solvedLabel(day)));
   var grid = el("div","cw"); grid.style.gridTemplateColumns = "repeat(" + W + ", minmax(0,1fr))";
   grid.style.maxWidth = Math.min(W*44, 700) + "px";
   var nums = {}; ents.forEach(function(e){ nums[e.r*W + e.c] = e.n; });
